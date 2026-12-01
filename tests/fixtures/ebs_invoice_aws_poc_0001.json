@@ -1,0 +1,22 @@
+{
+  "kon_external_ref": "AWS-POC-0001",
+  "invoice_num": "AWS-POC-0001",
+  "invoice_type_lookup_code": "STANDARD",
+  "invoice_date": "2026-10-15",
+  "vendor_num": "1008",
+  "vendor_site_code": "OFFICESUPPLIES",
+  "invoice_amount": 1296,
+  "invoice_currency_code": "USD",
+  "description": "AWS to EBS connectivity test",
+  "gl_date": "2026-11-23",
+  "org_id": 204,
+  "lines": [
+    { "line_number": 1, "line_type_lookup_code": "ITEM", "amount": 1200,
+      "description": "Design services",
+      "dist_code_concatenated": "01-520-5110-0000-000" },
+    { "line_number": 2, "line_type_lookup_code": "MISCELLANEOUS", "amount": 96,
+      "description": "Sales tax as stated on invoice",
+      "dist_code_concatenated": "01-520-5110-0000-000" }
+  ],
+  "options": { "load_interface": false, "submit_import": false }
+}

@@ -6,6 +6,24 @@
     "cidr_mask": 24
   },
   "data_automation_profile_id": "us.data-automation-v1",
+  "ebs": {
+    "base_url": "https://REPLACE_WITH_EBS_SERVER_IP:8443/ords/kon/ap/v1",
+    "tls_skip_name_check_poc_only": true,
+    "tls_disable_verify_poc_only": false,
+    "send_to_ebs": true,
+    "defaults_poc_only": {
+      "vendor_num": "1008",
+      "vendor_site_code": "OFFICESUPPLIES",
+      "org_id": 204,
+      "dist_code_concatenated": "01-520-5110-0000-000"
+    }
+  },
+  "active_blueprint": "ebs_invoices",
+  "ebs_invoices": {
+    "ssm_parameter_name": "/kon/ebs_nonpo_invoice_blueprint_arn",
+    "blueprint_name": "kon_ebs_nonpo_invoice_v1",
+    "blueprint_file_name": "ebs_invoice_blueprint.json"
+  },
   "invoices":{
     "ssm_parameter_name": "/my-demo/inovices_blueprint_arn",
     "blueprint_name":"invoices_blueprint",

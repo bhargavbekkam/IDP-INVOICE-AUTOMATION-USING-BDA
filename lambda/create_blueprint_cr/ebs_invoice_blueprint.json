@@ -1,0 +1,214 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "A supplier invoice or credit memo for goods or services. It shows the supplier, the billed customer, line items, tax, additional charges and the total.",
+  "class": "NonPOInvoice",
+  "type": "object",
+  "definitions": {
+    "LINE": {
+      "type": "object",
+      "properties": {
+        "line_description": {
+          "type": "string",
+          "inferenceType": "explicit",
+          "instruction": "Full original description of this item or service, as printed, joining wrapped text. If there are separate product or service and description columns, return both joined with ' - '. Do not include the row number. Do not summarize."
+        },
+        "quantity": {
+          "type": "number",
+          "inferenceType": "explicit",
+          "instruction": "Quantity of this line. Leave empty if not printed."
+        },
+        "unit_price": {
+          "type": "number",
+          "inferenceType": "explicit",
+          "instruction": "Price per unit of this line. Leave empty if not printed."
+        },
+        "unit_of_measure": {
+          "type": "string",
+          "inferenceType": "explicit",
+          "instruction": "Unit of measure as printed, such as EA, HR or BOX. Leave empty if not printed."
+        },
+        "amount": {
+          "type": "number",
+          "inferenceType": "explicit",
+          "instruction": "Total amount printed for this line, after any line discount. Use the before-tax amount if both are printed. Return a negative number for an amount with a minus sign or in parentheses. Do not calculate it."
+        }
+      }
+    },
+    "TAX_LINE": {
+      "type": "object",
+      "properties": {
+        "tax_description": {
+          "type": "string",
+          "inferenceType": "explicit",
+          "instruction": "Name of this tax as printed, for example State Tax, GST or VAT 20%."
+        },
+        "tax_rate": {
+          "type": "number",
+          "inferenceType": "explicit",
+          "instruction": "Tax rate as a percentage number, for example 8.25. Leave empty if not printed."
+        },
+        "tax_amount": {
+          "type": "number",
+          "inferenceType": "explicit",
+          "instruction": "Amount of this tax. Leave empty if not printed."
+        }
+      }
+    }
+  },
+  "properties": {
+    "invoice_num": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Supplier's invoice or credit memo number, exactly as printed, keeping prefixes, leading zeros and punctuation. Do not use the PO, order, account or customer number. Leave empty if not printed."
+    },
+    "invoice_date": {
+      "type": "string",
+      "inferenceType": "inferred",
+      "instruction": "Date the invoice was issued, converted to YYYY-MM-DD. Not the due, order, delivery or service date. Leave empty if not printed."
+    },
+    "invoice_date_printed": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Date the invoice was issued, copied exactly as printed without any conversion. Leave empty if not printed."
+    },
+    "invoice_currency_code": {
+      "type": "string",
+      "inferenceType": "inferred",
+      "instruction": "Three-letter ISO 4217 currency code of the invoice total. Use a printed code if there is one; otherwise infer it from the symbol and the supplier country. Leave empty if it cannot be determined."
+    },
+    "currency_printed": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Currency code or symbol exactly as printed with the total, for example USD, EUR, $ or A$. Leave empty if not printed."
+    },
+    "invoice_description": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Text of the first item or service row in the line items table, copied as printed. If there are separate product or service and description columns, return both joined with ' - '. Do not include the row number."
+    },
+    "document_type": {
+      "type": "string",
+      "inferenceType": "inferred",
+      "instruction": "Return INVOICE, CREDIT_MEMO or OTHER. CREDIT_MEMO is a document titled credit memo, credit note or equivalent. OTHER is neither an invoice nor a credit memo, for example a quote, statement, purchase order or packing slip."
+    },
+    "due_date": {
+      "type": "string",
+      "inferenceType": "inferred",
+      "instruction": "Payment due date converted to YYYY-MM-DD. Do not calculate it from the payment terms. Leave empty if no due date is printed."
+    },
+    "payment_terms": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Payment terms exactly as printed, for example Net 30 or 2/10 Net 30. Leave empty if not printed."
+    },
+    "po_number": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Customer purchase order number exactly as printed. Do not use the invoice, sales order, project or account number. Leave empty if not printed."
+    },
+    "supplier_name": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Name of the business that issued the invoice, exactly as printed, including any legal suffix. Not the bill-to customer or a bank. Leave empty if not printed."
+    },
+    "supplier_tax_id": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Tax registration number of the supplier, exactly as printed, such as EIN, VAT, GST, ABN or PAN. Never use the customer's tax number. Leave empty if not printed."
+    },
+    "supplier_address": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Full address of the supplier as printed. Not the bill-to, ship-to or remit-to address. Leave empty if not printed."
+    },
+    "supplier_city": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "City in the supplier address. Leave empty if not printed."
+    },
+    "supplier_state": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "State, province or region in the supplier address, as printed. Leave empty if not printed."
+    },
+    "supplier_postal_code": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Postal or ZIP code in the supplier address, as printed, keeping leading zeros. Leave empty if not printed."
+    },
+    "supplier_country": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Country in the supplier address, as printed. Do not guess it. Leave empty if not printed."
+    },
+    "remit_to_address": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Full address labelled remit to, pay to or mail payment to, as printed. Leave empty if there is no separate remit-to address."
+    },
+    "bill_to_name": {
+      "type": "string",
+      "inferenceType": "explicit",
+      "instruction": "Name of the organization or person being billed, labelled bill to, sold to, invoice to or customer, exactly as printed. Leave empty if not printed."
+    },
+    "tax_amount": {
+      "type": "number",
+      "inferenceType": "inferred",
+      "instruction": "Total tax on the whole invoice. If several taxes are printed, return their sum. Leave empty if no tax amount is printed. Do not calculate it from a rate."
+    },
+    "prices_include_tax": {
+      "type": "boolean",
+      "inferenceType": "inferred",
+      "instruction": "True only if the document shows that the line amounts already include tax, for example 'prices include VAT'. False if tax is added after the subtotal or if nothing is stated."
+    },
+    "freight_amount": {
+      "type": "number",
+      "inferenceType": "inferred",
+      "instruction": "Total freight, shipping, delivery or carriage charge printed outside the line items table; sum them if several. Leave empty if none is printed or if it is already one of the rows in lines."
+    },
+    "handling_amount": {
+      "type": "number",
+      "inferenceType": "explicit",
+      "instruction": "Handling charge printed outside the line items table, separate from freight. Leave empty if none is printed, if it is combined with freight, or if it is already one of the rows in lines."
+    },
+    "other_charges": {
+      "type": "number",
+      "inferenceType": "inferred",
+      "instruction": "Sum of other charges or rounding printed outside the line items table; a reduction is negative. Exclude tax, freight, handling, discounts and previous balances. Leave empty if none is printed."
+    },
+    "discount_amount": {
+      "type": "number",
+      "inferenceType": "explicit",
+      "instruction": "Discount deducted from the total outside the line items table, as a positive number. Exclude discounts already in line amounts and early payment discounts in the terms. Leave empty if none is printed."
+    },
+    "subtotal": {
+      "type": "number",
+      "inferenceType": "explicit",
+      "instruction": "Subtotal of the line items as printed, before tax and additional charges. Do not calculate it. Leave empty if not printed."
+    },
+    "invoice_amount": {
+      "type": "number",
+      "inferenceType": "explicit",
+      "instruction": "Printed total of this invoice including tax and all charges, after discounts, but before payments, deposits, applied credits or previous balances. A minus sign or parentheses means negative. Do not calculate it."
+    },
+    "amount_due": {
+      "type": "number",
+      "inferenceType": "explicit",
+      "instruction": "Balance or amount due printed on the document, after payments or deposits. Leave empty if it is not printed separately from the invoice total."
+    },
+    "lines": {
+      "type": "array",
+      "instruction": "Every charged item or service row in the line items table, on all pages, in printed order. Exclude headings and subtotal, tax, total, balance and carried-forward rows. Do not merge, split or repeat rows.",
+      "items": {
+        "$ref": "#/definitions/LINE"
+      }
+    },
+    "tax_lines": {
+      "type": "array",
+      "instruction": "Each separate tax printed in the totals or tax summary. Exclude subtotal and total rows. Leave empty if no tax is printed.",
+      "items": {
+        "$ref": "#/definitions/TAX_LINE"
+      }
+    }
+  }
+}

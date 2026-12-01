@@ -10,9 +10,11 @@ from aws_cdk import (
     aws_s3 as s3,
     aws_lambda_python_alpha as _alambda,
     aws_lambda_event_sources as lambda_event_sources,
+    aws_lambda_destinations as lambda_destinations,
     aws_sqs as sqs,
     aws_ec2 as ec2,
     aws_kms as kms,
+    aws_logs as logs,
     aws_s3_notifications,
     aws_lambda_event_sources as lambda_event_sources,
     custom_resources,
@@ -24,6 +26,7 @@ from aws_cdk import (
 from constructs import Construct
 from cdk_nag import NagSuppressions
 import json
+from urllib.parse import urlparse
 
 
 class IDPStack(Stack):
@@ -36,6 +39,12 @@ class IDPStack(Stack):
 
         ssm_parameter_name = variables["invoices"]["ssm_parameter_name"]
         invoices_blueprint_name = variables["invoices"]["blueprint_name"]
+        ebs_blueprint = variables["ebs_invoices"]
+        # which blueprint the pipeline uses: "invoices" (original) or "ebs_invoices"
+        active_blueprint = variables["active_blueprint"]
+        if active_blueprint not in ("invoices", "ebs_invoices"):
+            raise ValueError('active_blueprint in project_config.json must be "invoices" or "ebs_invoices"')
+        active_ssm_parameter_name = variables[active_blueprint]["ssm_parameter_name"]
         invoices_doc_type = variables["invoices"]["doc_type"]
         # only the first max_pages pages of a PDF are sent to BDA
         invoices_max_pages = variables["invoices"]["max_pages"]
@@ -59,6 +68,7 @@ class IDPStack(Stack):
             id="DemoVPC",
             ip_addresses=ec2.IpAddresses.cidr(variables["vpc"]["cidr_range"]),
             subnet_configuration=[public_subnet, private_subnet],
+            nat_gateways=1, # POC: one NAT gateway, so one fixed outbound IP (default is one per AZ)
             flow_logs={
                 "cloudwatch":ec2.FlowLogOptions(
                     destination=ec2.FlowLogDestination.to_cloud_watch_logs()
@@ -307,6 +317,15 @@ class IDPStack(Stack):
                                        id='BlueprintCreateCR',
                                        service_token=res_provider.service_token,
                                        properties={'inovices_blueprint_name': invoices_blueprint_name}) # you can also pass this as environment variable and read in lambda
+
+        # The handler only acts on Create. For a new version (_v2) add a new resource with a new id:
+        # changing the name or the schema file of this one does not update the blueprint.
+        CustomResource(scope=self,
+                       id='EbsInvoiceBlueprintV1CreateCR',
+                       service_token=res_provider.service_token,
+                       properties={'inovices_blueprint_name': ebs_blueprint["blueprint_name"],
+                                   'blueprint_file_name': ebs_blueprint["blueprint_file_name"],
+                                   'ssm_parameter_name': ebs_blueprint["ssm_parameter_name"]})
         
         ##################### Process Input Files Lambda #####################
         process_input_files_lambda = _lambda.Function(self, 
@@ -365,7 +384,7 @@ class IDPStack(Stack):
                                 environment={
                                     "STAGGING_BUCKET":stagging_bucket_s3.bucket_name,
                                     "OUTPUT_BUCKET":output_bucket_s3.bucket_name,
-                                    "SSM_PARAMETER_NAME": ssm_parameter_name,
+                                    "SSM_PARAMETER_NAME": active_ssm_parameter_name,
                                     "DATA_AUTOMATION_PROFILE_ARN": data_automation_profile_arn,
                                     "MAX_PAGES": str(invoices_max_pages),
                                 }
@@ -386,7 +405,7 @@ class IDPStack(Stack):
         ssm_get_policy_statement = iam.PolicyStatement(
             effect=iam.Effect.ALLOW,
             actions=["ssm:GetParameter"],
-            resources= [f"arn:aws:ssm:{self.region}:{self.account}:parameter{ssm_parameter_name}",]
+            resources= [f"arn:aws:ssm:{self.region}:{self.account}:parameter{active_ssm_parameter_name}",]
         )
         process_invoices_bda_lambda.add_to_role_policy(bda_invoke_job_policy_statement)
         process_invoices_bda_lambda.add_to_role_policy(ssm_get_policy_statement)
@@ -518,6 +537,105 @@ class IDPStack(Stack):
                                 ),
             )
 
+        ######################################################################
+        ##################### EBS Invoice Sender (POC) #######################
+        ######################################################################
+        # runs in the private subnets so that EBS sees the fixed IP of the NAT gateway
+        ebs_base_url = variables["ebs"]["base_url"]
+        ebs_url = urlparse(ebs_base_url)
+        ebs_sender_security_group = ec2.SecurityGroup(
+            self,
+            "EbsInvoiceSenderSecurityGroup",
+            vpc=vpc,
+            description="EBS invoice sender: outbound to the EBS REST API only",
+            allow_all_outbound=False,
+        )
+        ebs_sender_security_group.add_egress_rule(
+            ec2.Peer.ipv4(f"{ebs_url.hostname}/32"),
+            ec2.Port.tcp(ebs_url.port),
+            "EBS REST API",
+        )
+        ebs_sender_log_group = logs.LogGroup(
+            self,
+            "EbsInvoiceSenderLogGroup",
+            retention=logs.RetentionDays.ONE_MONTH,
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+        ebs_invoice_sender_lambda = _lambda.Function(self,
+                                "ebs_invoice_sender",
+                                function_name="kon-ebs-invoice-sender",
+                                code=_lambda.Code.from_asset("./lambda/ebs_invoice_sender"),
+                                runtime=_lambda.Runtime.PYTHON_3_12,
+                                architecture=_lambda.Architecture.ARM_64,
+                                memory_size=256,
+                                timeout=Duration.minutes(2), # 3 attempts x (5s connect + 30s read) + 3s backoff = 108s
+                                handler="index.lambda_handler",
+                                layers=[boto3_layer], # provides urllib3
+                                retry_attempts=0, # an invoice must never be resent by Lambda itself
+                                vpc=vpc,
+                                vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
+                                security_groups=[ebs_sender_security_group],
+                                log_group=ebs_sender_log_group,
+                                environment={
+                                    "EBS_BASE_URL": ebs_base_url,
+                                    # POC ONLY: both are off unless set to true in project_config.json
+                                    "EBS_TLS_SKIP_NAME_CHECK_POC_ONLY": str(variables["ebs"].get("tls_skip_name_check_poc_only", False)).lower(),
+                                    "EBS_TLS_DISABLE_VERIFY_POC_ONLY": str(variables["ebs"].get("tls_disable_verify_poc_only", False)).lower(),
+                                }
+                            )
+
+        ######################################################################
+        ##################### Invoice Mapper (POC) ###########################
+        ######################################################################
+        # BDA result in the output bucket -> EBS JSON -> EBS invoice sender
+        invoice_mapper_dlq = sqs.Queue(
+            self,
+            "InvoiceMapperDLQ",
+            retention_period=Duration.days(14),
+            enforce_ssl=True,
+            removal_policy=RemovalPolicy.DESTROY,
+            encryption=sqs.QueueEncryption.SQS_MANAGED,
+        )
+        invoice_mapper_log_group = logs.LogGroup(
+            self,
+            "InvoiceMapperLogGroup",
+            retention=logs.RetentionDays.ONE_MONTH,
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+        invoice_mapper_lambda = _lambda.Function(self,
+                                "invoice_mapper",
+                                function_name="kon-invoice-mapper",
+                                code=_lambda.Code.from_asset("./lambda/invoice_mapper"),
+                                runtime=_lambda.Runtime.PYTHON_3_12,
+                                architecture=_lambda.Architecture.ARM_64,
+                                memory_size=256,
+                                timeout=Duration.minutes(3), # longer than the sender, which it waits for
+                                handler="index.lambda_handler",
+                                retry_attempts=0, # an invoice must never be resent by Lambda itself
+                                on_failure=lambda_destinations.SqsDestination(invoice_mapper_dlq),
+                                log_group=invoice_mapper_log_group,
+                                environment={
+                                    "INPUT_BUCKET": input_bucket_s3.bucket_name,
+                                    "SENDER_FUNCTION_NAME": ebs_invoice_sender_lambda.function_name,
+                                    "SEND_TO_EBS": str(variables["ebs"]["send_to_ebs"]).lower(),
+                                    "EBS_DEFAULTS": json.dumps(variables["ebs"]["defaults_poc_only"]),
+                                }
+                            )
+        input_bucket_s3.grant_read(invoice_mapper_lambda, "invoices/*")
+        output_bucket_s3.grant_read(invoice_mapper_lambda)
+        output_bucket_s3.grant_put(invoice_mapper_lambda, "ebs_json/*")
+        ebs_invoice_sender_lambda.grant_invoke(invoice_mapper_lambda)
+
+        # the mapper writes to ebs_json/, outside this prefix, so it cannot trigger itself
+        output_bucket_s3.add_event_notification(
+                s3.EventType.OBJECT_CREATED,
+                aws_s3_notifications.LambdaDestination(invoice_mapper_lambda),
+                s3.NotificationKeyFilter(
+                                    prefix="bda_json/inference_results/",
+                                    suffix=".json",
+                                ),
+            )
+
         #######################################################################
         ######################### CDK Nag Suppression #########################
         #######################################################################
@@ -527,6 +645,8 @@ class IDPStack(Stack):
                                                    draw_bboxes_invoices_lambda.role,
                                                    poll_mailbox_lambda.role,
                                                    extract_attachments_lambda.role,
+                                                   ebs_invoice_sender_lambda.role,
+                                                   invoice_mapper_lambda.role,
                                                    ],
                             suppressions=[ {
                                                 "id": "AwsSolutions-IAM4",
@@ -546,6 +666,8 @@ class IDPStack(Stack):
                                                    draw_bboxes_invoices_lambda,
                                                    poll_mailbox_lambda,
                                                    extract_attachments_lambda,
+                                                   ebs_invoice_sender_lambda,
+                                                   invoice_mapper_lambda,
                                                    ],
                             suppressions=[  {   "id": "AwsSolutions-L1", 
                                                 "reason": "This code is for demo purposes. So using Python 3.12."
@@ -553,6 +675,13 @@ class IDPStack(Stack):
                                         ],
                             apply_to_children=True)
         
+        # CDK NAG suppression
+        NagSuppressions.add_resource_suppressions(invoice_mapper_dlq,
+                            suppressions=[  {   "id": "AwsSolutions-SQS3",
+                                                "reason": "This queue is itself the failure destination (DLQ) of the invoice mapper Lambda."
+                                             }
+                                        ])
+
         # CDK NAG suppression
         NagSuppressions.add_resource_suppressions([res_provider],
                             suppressions=[  {

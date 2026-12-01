@@ -13,10 +13,12 @@ def lambda_handler(event, context):
     
     # Get Collection name
     inovices_blueprint_name = event.get('ResourceProperties', dict()).get('inovices_blueprint_name')
-    blueprint_file_name = "invoices_blueprint.json"
+    # optional properties: a resource without them gets the original blueprint
+    blueprint_file_name = event.get('ResourceProperties', dict()).get('blueprint_file_name', "invoices_blueprint.json")
 
     inovices_blueprint_arn = get_or_create_blueprint(inovices_blueprint_name, blueprint_file_name)
-    ssm_param_name = os.getenv("SSM_PARAMETER_NAME", "/my-demo/inovices_blueprint_arn")
+    ssm_param_name = (event.get('ResourceProperties', dict()).get('ssm_parameter_name')
+                      or os.getenv("SSM_PARAMETER_NAME", "/my-demo/inovices_blueprint_arn"))
     ssm_param_value = inovices_blueprint_arn
     response = put_parameter_in_ssm(ssm_param_name, ssm_param_value)
     print(response)

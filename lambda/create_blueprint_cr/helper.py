@@ -46,11 +46,16 @@ def create_blueprint_version(blueprint_arn):
 
 def get_or_create_blueprint(blueprint_name, blueprint_file_name):
         blueprint_arn = ""
-        all_blueprint_response = bda_client.list_blueprints(blueprintStageFilter='LIVE')
-        for item in all_blueprint_response['blueprints']:
-            if blueprint_name in item['blueprintName']:
-                blueprint_arn = item['blueprintArn']
-                break 
+        list_args = {'blueprintStageFilter': 'LIVE'}
+        while blueprint_arn == "":
+            all_blueprint_response = bda_client.list_blueprints(**list_args)
+            for item in all_blueprint_response['blueprints']:
+                if item.get('blueprintName') == blueprint_name:
+                    blueprint_arn = item['blueprintArn']
+                    break
+            if not all_blueprint_response.get('nextToken'):
+                break
+            list_args['nextToken'] = all_blueprint_response['nextToken']
         if blueprint_arn == "":
             print("Blueprint not found")
             blueprint_schema = read_json_as_str(blueprint_file_name)
