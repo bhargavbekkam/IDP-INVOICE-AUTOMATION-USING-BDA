@@ -10,11 +10,14 @@ import boto3
 from botocore.exceptions import ClientError
 
 ###############################################################################
-## POC ONLY: hardcoded mailbox credentials. Replace the placeholders before
-## deploying. Never print or log IMAP_PASSWORD. Do not commit real values.
+## POC ONLY: the mailbox login is in local_credentials.py, next to this file.
+## Git ignores that file. Never put the login here and never log IMAP_PASSWORD.
 ###############################################################################
-IMAP_USER = "REPLACE_WITH_IMAP_USER"
-IMAP_PASSWORD = "REPLACE_WITH_IMAP_PASSWORD"
+try:
+    from local_credentials import IMAP_USER, IMAP_PASSWORD
+except ModuleNotFoundError:
+    IMAP_USER = "REPLACE_WITH_IMAP_USER"
+    IMAP_PASSWORD = "REPLACE_WITH_IMAP_PASSWORD"
 PLACEHOLDER_PREFIX = "REPLACE_WITH"
 
 IMAP_HOST = "imap.hostinger.com"

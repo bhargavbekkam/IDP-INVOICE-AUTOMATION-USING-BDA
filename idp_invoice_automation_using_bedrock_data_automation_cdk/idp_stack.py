@@ -26,6 +26,7 @@ from aws_cdk import (
 from constructs import Construct
 from cdk_nag import NagSuppressions
 import json
+import os
 from urllib.parse import urlparse
 
 
@@ -36,6 +37,12 @@ class IDPStack(Stack):
 
         with open('project_config.json', 'r') as file:
             variables = json.load(file)
+        # private values, not in git: {"ebs": {"base_url": "https://<server ip>:8443/ords/kon/ap/v1"}}
+        if os.path.exists('project_config.local.json'):
+            with open('project_config.local.json', 'r') as file:
+                variables["ebs"].update(json.load(file)["ebs"])
+        if "REPLACE_WITH" in variables["ebs"]["base_url"]:
+            raise ValueError('Set ebs.base_url in project_config.local.json (see README)')
 
         ssm_parameter_name = variables["invoices"]["ssm_parameter_name"]
         invoices_blueprint_name = variables["invoices"]["blueprint_name"]

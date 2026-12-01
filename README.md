@@ -95,6 +95,16 @@ cdk destroy
 - The Lambda and VPC flow-log CloudWatch log groups.
 - The `CDKToolkit` bootstrap stack and its assets bucket. Keep them if you plan to redeploy.
 
+## Private Files
+
+These files are needed to deploy, but git ignores them. Create them on each computer and keep a backup:
+
+| File | Contents |
+|---|---|
+| `project_config.local.json` | `{"ebs": {"base_url": "https://<EBS server IP>:8443/ords/kon/ap/v1"}}` |
+| `lambda/ebs_invoice_sender/certs/ebs_server.pem` | Certificate of the EBS server |
+| `lambda/poll_mailbox/local_credentials.py` | Mailbox login, only needed for email ingestion |
+
 ## Email Ingestion (POC)
 
 Besides direct S3 uploads, the stack can pick up invoices from an email inbox. This is a proof of concept.
@@ -113,12 +123,19 @@ Only emails whose **subject contains `KONARIS-IDP-POC`** (not case-sensitive, an
 
 ### Where to configure it
 
-All settings are constants at the top of [`lambda/poll_mailbox/index.py`](lambda/poll_mailbox/index.py):
+The login goes in `lambda/poll_mailbox/local_credentials.py`, which git ignores. Create it if it does not exist:
+
+```python
+IMAP_USER = "..."
+IMAP_PASSWORD = "..."
+```
+
+The other settings are constants at the top of [`lambda/poll_mailbox/index.py`](lambda/poll_mailbox/index.py):
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `IMAP_USER` | `REPLACE_WITH_IMAP_USER` | Mailbox login, usually the full email address (for example `invoices@yourdomain.com`). |
-| `IMAP_PASSWORD` | `REPLACE_WITH_IMAP_PASSWORD` | Mailbox password. |
+| `IMAP_USER` (in `local_credentials.py`) | `REPLACE_WITH_IMAP_USER` | Mailbox login, usually the full email address (for example `invoices@yourdomain.com`). |
+| `IMAP_PASSWORD` (in `local_credentials.py`) | `REPLACE_WITH_IMAP_PASSWORD` | Mailbox password. |
 | `IMAP_HOST` / `IMAP_PORT` | `imap.hostinger.com` / `993` | IMAP server. Change these for another provider (for example `imap.gmail.com`, which needs an app password). |
 | `IMAP_MAILBOX` | `INBOX` | Folder to read. |
 | `SUBJECT_MARKER` | `KONARIS-IDP-POC` | Text the subject must contain. |
@@ -129,7 +146,7 @@ The 2-minute schedule is set in `idp_stack.py` (`PollMailboxScheduleRule`).
 
 ### Steps
 
-1. Edit `lambda/poll_mailbox/index.py` and replace the two placeholders with the mailbox login and password.
+1. Create `lambda/poll_mailbox/local_credentials.py` with the mailbox login and password (see above).
 2. Deploy, or redeploy if the stack is already up (only the Lambda code changes, which takes about a minute):
    ```
    cdk deploy
@@ -144,7 +161,7 @@ If the logs say `IMAP login failed`, check the credentials and that IMAP access 
 
 ### Security notes
 
-- **Never commit real credentials.** They are hard-coded only because this is a POC. After the demo, put the placeholders back (`git checkout -- lambda/poll_mailbox/index.py`) and check `git status` before committing.
+- **Never commit real credentials.** They belong only in `lambda/poll_mailbox/local_credentials.py`, which git ignores.
 - The password is stored in the Lambda's code package, so anyone who can read the function's code in the account can see it. For anything beyond a demo, move the credentials to AWS Secrets Manager.
 - The code never logs the password.
 

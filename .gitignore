@@ -1,3 +1,9 @@
 .venv/
 cdk.out/
 __pycache__/
+
+# private values and data: never commit
+lambda/poll_mailbox/local_credentials.py
+project_config.local.json
+lambda/ebs_invoice_sender/certs/
+sample_invoices/KON_invoices/
